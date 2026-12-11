@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doce Encanto - Confeitaria Artesanal</title>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#cb2d59">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Doce Encanto">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter e Playfair Display para títulos elegantes -->
@@ -1893,5 +1901,12 @@
             initCloudSync();
         });
     </script>
+<script>
+      if ('serviceWorker' in navigator) {
+              window.addEventListener('load', () => {
+                        navigator.serviceWorker.register('/sw.js');
+              });
+      }
+</script>
 </body>
 </html>
