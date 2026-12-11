@@ -4,7 +4,7 @@
  * Não intercepta nada fora da origem do site: Firebase, CDNs de fonte
  * e demais requisições passam direto, sem cache.
  */
-const CACHE = 'doce-encanto-v1';
+const CACHE = 'doce-encanto-v2';
 const CORE = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -26,7 +26,22 @@ self.addEventListener('fetch', (event) => {
 
   // Só GET da mesma origem. Todo o resto (Firestore, CDNs, POST) passa direto.
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-
+  // Navegação (a página): busca sempre a versão mais nova; o cache só
+  // é usado quando não há rede. Assim, cada deploy chega ao cliente.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+    if (response && response.status === 200) {
+      const copy = response.clone();
+      caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+    }
+    return response;
+          })
+      .catch(() => caches.match('/index.html'))
+      );
+    return;
+    }
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
