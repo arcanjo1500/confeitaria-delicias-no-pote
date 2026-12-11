@@ -395,18 +395,7 @@
                         <p class="text-[11px] text-stone-500">O sistema calcula a rota automática entre o CEP da loja e o CEP/GPS do cliente.</p>
                     </div>
 
-                    <div class="p-4 sm:p-5 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-3">
-                        <h4 class="font-bold text-sm text-cocoa flex items-center gap-2">
-                            <i data-lucide="lock" class="w-4 h-4 text-brand-600"></i>
-                            Segurança do Painel Administrativo
-                        </h4>
-                        <div class="max-w-xs">
-                            <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Senha de Acesso ao Painel</label>
-                            <input type="text" id="cfg-admin-pin" required minlength="4"
-                                class="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30">
-                        </div>
-                    </div>
-
+                    
                     <div>
                         <label class="block text-xs font-semibold text-stone-700 uppercase tracking-wider mb-3">Modo de Recebimento dos Pedidos</label>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -625,13 +614,13 @@
                 </button>
             </div>
             <h3 class="font-serif text-xl font-bold text-cocoa">Acesso do Lojista</h3>
-            <p class="text-xs text-stone-500 mt-1 mb-5">Digite a senha administrativa para gerenciar produtos e comandas.</p>
+            <p class="text-xs text-stone-500 mt-1 mb-5">Entre com o e-mail e a senha do lojista para gerenciar produtos e comandas.</p>
             
             <form onsubmit="handleAdminLogin(event)" class="space-y-4">
                 <div>
-                    <input type="password" id="admin-pin-input" required placeholder="Senha (padrão: 1234)"
-                        class="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-center text-lg tracking-widest font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30">
-                    <p id="admin-login-error" class="hidden text-xs text-red-600 font-medium mt-1.5 text-center">Senha incorreta. Tente novamente.</p>
+                                    <input type="email" id="admin-email-input" required placeholder="E-mail do lojista" class="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                                    <input type="password" id="admin-password-input" required placeholder="Senha" class="w-full px-4 py-3 bg-stone-50 border border-stone-200 rounded-xl text-center text-lg tracking-widest font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                                    <p id="admin-login-error" class="hidden text-xs text-red-600 font-medium mt-1.5 text-center">Senha incorreta. Tente novamente.</p>p>
                 </div>
                 <button type="submit" class="w-full py-3 bg-cocoa hover:bg-stone-800 text-white font-semibold rounded-xl transition shadow-md">
                     Entrar no Painel
@@ -684,7 +673,7 @@
     <!-- ========================================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =========================================================================
@@ -716,7 +705,6 @@
             storeName: "Delicias no Pote",
             whatsappNumber: "5516993389844",
             orderMode: "hybrid", // 'hybrid' | 'whatsapp' | 'comanda'
-            adminPin: "Deliciasnopote123",
             storeCep: "13573-244",
             storeAddress: "Rua Joao Blotta,423 -cidade Aracy -sao Carlos -SP",
             storeLat: -23.561414,
@@ -824,6 +812,10 @@
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
+                        onAuthStateChanged(auth, (user) => {
+                                        currentUser = user;
+                                        isAdminAuthenticated = !!(user && user.email === 'arcanjorafael1500@gmail.com');
+                        });
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     const cred = await signInWithCustomToken(auth, __initial_auth_token);
@@ -840,6 +832,7 @@
                 onSnapshot(settingsRef, (snap) => {
                     if (snap.exists()) {
                         storeSettings = { ...storeSettings, ...snap.data() };
+                                        delete storeSettings.adminPin;
                         loadSettingsToUI();
                         updateCheckoutButtons();
                         updateCartUI();
@@ -930,30 +923,49 @@
                 switchView('admin');
                 return;
             }
-            document.getElementById('admin-pin-input').value = '';
+            document.getElementById('admin-email-input').value = '';
+                document.getElementById('admin-password-input').value = '';
             document.getElementById('admin-login-error').classList.add('hidden');
             document.getElementById('admin-login-modal').classList.remove('hidden');
-            setTimeout(() => document.getElementById('admin-pin-input').focus(), 100);
+            setTimeout(() => document.getElementById('admin-email-input').focus(), 100);
         };
 
         window.closeAdminLoginModal = function() {
             document.getElementById('admin-login-modal').classList.add('hidden');
         };
 
-        window.handleAdminLogin = function(e) {
+        window.handleAdminLogin = async function(e) {
             e.preventDefault();
-            const pin = document.getElementById('admin-pin-input').value.trim();
-            if (pin === String(storeSettings.adminPin)) {
+            const email = document.getElementById('admin-email-input').value.trim();
+                const password = document.getElementById('admin-password-input').value;
+                const errEl = document.getElementById('admin-login-error');
+                errEl.classList.add('hidden');
+            if (!auth) {
+                        errEl.classList.remove('hidden');
+                        return;
+            }
+                try {
+                            await signInWithEmailAndPassword(auth, email, password);
                 isAdminAuthenticated = true;
+                            currentUser = auth.currentUser;
                 closeAdminLoginModal();
                 switchView('admin');
                 showToast("Bem-vindo ao Painel Administrativo!");
-            } else {
-                document.getElementById('admin-login-error').classList.remove('hidden');
+            } catch (err) {
+                errEl.classList.remove('hidden');
             }
         };
 
-        window.logoutAdmin = function() {
+        window.logoutAdmin = async function() {
+                try {
+                            if (auth) await signOut(auth);
+                } catch (err) {}
+                try {
+                            if (auth) {
+                                            const cred = await signInAnonymously(auth);
+                                            currentUser = cred.user;
+                            }
+                } catch (err) {}
             isAdminAuthenticated = false;
             switchView('store');
             showToast("Você saiu do modo administrativo.");
@@ -1686,6 +1698,7 @@
         }
 
         window.advanceOrderStatus = async function(orderId, newStatus) {
+                if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             const order = orders.find(o => Number(o.id) === Number(orderId));
             if (!order) return;
             order.status = newStatus;
@@ -1735,7 +1748,8 @@
         }
 
         window.handleSaveProduct = async function(e) {
-            e.preventDefault();
+                    e.preventDefault();
+                if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             const idVal = document.getElementById('prod-id').value;
             const data = {
                 name: document.getElementById('prod-name').value.trim(),
@@ -1808,6 +1822,7 @@
         };
 
         window.toggleProductAvailability = async function(id) {
+                if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             const p = products.find(item => Number(item.id) === Number(id));
             if (!p) return;
             p.available = !p.available;
@@ -1826,6 +1841,7 @@
         };
 
         window.deleteProduct = async function(id) {
+                if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             if (db && currentUser) {
                 try {
                     await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'products', String(id)));
@@ -1851,14 +1867,13 @@
             document.getElementById('cfg-delivery-base').value = storeSettings.deliveryBaseFee;
             document.getElementById('cfg-delivery-per-km').value = storeSettings.deliveryPerKm;
             document.getElementById('cfg-delivery-max-km').value = storeSettings.deliveryMaxKm;
-            document.getElementById('cfg-admin-pin').value = storeSettings.adminPin;
-
-            const radio = document.querySelector(`input[name="orderMode"][value="${storeSettings.orderMode}"]`);
+                        const radio = document.querySelector(`input[name="orderMode"][value="${storeSettings.orderMode}"]`);
             if (radio) radio.checked = true;
         }
 
         window.handleSaveSettings = async function(e) {
             e.preventDefault();
+                if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             const updatedSettings = {
                 ...storeSettings,
                 storeName: document.getElementById('cfg-store-name').value.trim() || "Doce Encanto",
@@ -1866,12 +1881,11 @@
                 storeCep: document.getElementById('cfg-store-cep').value.trim(),
                 storeAddress: document.getElementById('cfg-store-address').value.trim(),
                 deliveryBaseFee: parseFloat(document.getElementById('cfg-delivery-base').value) || 0,
-                deliveryPerKm: parseFloat(document.getElementById('cfg-delivery-per-km').value) || 0,
+                        deliveryPerKm: parseFloat(document.getElementById('cfg-delivery-per-km').value) || 0,
                 deliveryMaxKm: parseFloat(document.getElementById('cfg-delivery-max-km').value) || 15,
-                adminPin: document.getElementById('cfg-admin-pin').value.trim() || "1234",
                 orderMode: document.querySelector('input[name="orderMode"]:checked').value
             };
-
+                delete updatedSettings.adminPin;
             storeSettings = updatedSettings;
             loadSettingsToUI();
             updateCheckoutButtons();
