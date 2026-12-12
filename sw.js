@@ -1,10 +1,10 @@
-/* Doce Encanto — Service Worker (PWA)
+/* Delícias no Pote — Service Worker (PWA)
  * Cacheia o shell do app (página inicial, manifesto e ícones) para
  * funcionar offline e permitir a instalação.
  * Não intercepta nada fora da origem do site: Firebase, CDNs de fonte
  * e demais requisições passam direto, sem cache.
  */
-const CACHE = 'doce-encanto-v2';
+const CACHE = 'delicias-no-pote-v3';
 const CORE = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
