@@ -1707,7 +1707,7 @@
 
             const subtotal = cart.reduce((acc, item) => acc + (item.product.price * item.qty), 0);
             const total = subtotal + shipping.fee;
-            const nextId = orders.length > 0 ? Math.max(...orders.map(o => Number(o.id))) + 1 : 101;
+            const nextId = Number(`${Math.floor(Date.now() / 1000)}${String(Math.floor(Math.random() * 100)).padStart(2, '0')}`);
             const now = new Date();
             const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')} às ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
