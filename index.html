@@ -847,6 +847,7 @@
 
         let products = [...defaultProducts];
         let orders = [];
+        let unsubscribeOrders = null;
         let cart = [];
 
         // --- INICIALIZAÇÃO DA SINCRONIZAÇÃO EM NUVEM ---
@@ -856,10 +857,38 @@
                 const app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
-                        onAuthStateChanged(auth, (user) => {
-                                        currentUser = user;
-                                        isAdminAuthenticated = !!(user && user.email === 'arcanjorafael1500@gmail.com');
-                        });
+            // Comandas: leitura só do admin — assinar apenas com login de lojista,
+            // e reassinar a cada troca de autenticação.
+            function subscribeOrders() {
+                if (unsubscribeOrders) { unsubscribeOrders(); unsubscribeOrders = null; }
+                const ordersCol = collection(db, 'artifacts', appId, 'public', 'data', 'orders');
+                unsubscribeOrders = onSnapshot(ordersCol, (snapshot) => {
+                    const loadedOrders = [];
+                    snapshot.forEach(docSnap => {
+                        loadedOrders.push(docSnap.data());
+                    });
+                    loadedOrders.sort((a, b) => Number(b.id) - Number(a.id));
+                    orders = loadedOrders;
+                    renderOrdersBoard();
+                    updateAdminBadge();
+                }, (err) => {
+                    console.error("Erro ao sincronizar comandas:", err);
+                    unsubscribeOrders = null;
+                });
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                currentUser = user;
+                isAdminAuthenticated = !!(user && user.email === 'arcanjorafael1500@gmail.com');
+                if (isAdminAuthenticated) {
+                    subscribeOrders();
+                } else {
+                    if (unsubscribeOrders) { unsubscribeOrders(); unsubscribeOrders = null; }
+                    orders = [];
+                    renderOrdersBoard();
+                    updateAdminBadge();
+                }
+            });
 
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     const cred = await signInWithCustomToken(auth, __initial_auth_token);
@@ -907,19 +936,7 @@
                     renderAdminProducts();
                     updateAdminBadge();
                 }, (err) => console.error("Erro ao sincronizar produtos:", err));
-
-                // 3. Escutar Comandas / Pedidos em Tempo Real
-                const ordersCol = collection(db, 'artifacts', appId, 'public', 'data', 'orders');
-                onSnapshot(ordersCol, (snapshot) => {
-                    const loadedOrders = [];
-                    snapshot.forEach(docSnap => {
-                        loadedOrders.push(docSnap.data());
-                    });
-                    loadedOrders.sort((a, b) => Number(b.id) - Number(a.id));
-                    orders = loadedOrders;
-                    renderOrdersBoard();
-                    updateAdminBadge();
-                }, (err) => console.error("Erro ao sincronizar comandas:", err));
+                // 3. Comandas: listener assinado no onAuthStateChanged, somente para o admin.
 
             } catch (error) {
                 console.error("Falha na inicialização da nuvem:", error);
