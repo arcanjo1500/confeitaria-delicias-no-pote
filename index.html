@@ -20,6 +20,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QR Code para o Pix copia e cola (se falhar, o código em texto continua funcionando) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     
     <script>
         tailwind.config = {
@@ -375,7 +377,7 @@
                         </div>
                         <p id="cfg-store-coords-status" class="text-[11px] text-emerald-700 font-medium hidden"></p>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                             <div>
                                 <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Taxa Base (R$)</label>
                                 <input type="number" step="0.50" min="0" id="cfg-delivery-base" required
@@ -391,8 +393,32 @@
                                 <input type="number" step="1" min="1" id="cfg-delivery-max-km" required
                                     class="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30">
                             </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Preparo Médio (min)</label>
+                                <input type="number" step="5" min="0" id="cfg-prep-time" placeholder="Ex: 35"
+                                    class="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                            </div>
                         </div>
                         <p class="text-[11px] text-stone-500">O sistema calcula a rota automática entre o CEP da loja e o CEP/GPS do cliente.</p>
+                    </div>
+                    <div class="p-4 sm:p-5 bg-stone-50 rounded-2xl border border-stone-200/80 space-y-4">
+                        <h4 class="font-bold text-sm text-cocoa flex items-center gap-2">
+                            <i data-lucide="qr-code" class="w-4 h-4 text-brand-600"></i>
+                            Pagamento via Pix (copia e cola)
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Chave Pix da Loja</label>
+                                <input type="text" id="cfg-pix-key" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+                                    class="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 uppercase mb-1">Nome do Recebedor (como no banco)</label>
+                                <input type="text" id="cfg-pix-receiver" placeholder="Ex: RAFAEL RODRIGO ARCANJO" maxlength="25"
+                                    class="w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30">
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-stone-500">Com a chave preenchida, quem escolher Pix no pedido recebe o código copia e cola com o valor exato. Deixe em branco para ocultar a opção Pix do checkout.</p>
                     </div>
 
                     
