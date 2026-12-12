@@ -743,7 +743,7 @@
 
         // --- ESTADO INICIAL DA APLICAÇÃO ---
         let storeSettings = {
-            storeName: "Delicias no Pote",
+            storeName: "Delícias no Pote",
             whatsappNumber: "5516993389844",
             orderMode: "hybrid", // 'hybrid' | 'whatsapp' | 'comanda'
             storeCep: "13573-244",
@@ -752,7 +752,10 @@
             storeLon: -46.6558819,
             deliveryBaseFee: 3.00,
             deliveryPerKm: 1.10,
-            deliveryMaxKm: 18
+            deliveryMaxKm: 18,
+            prepTimeMin: 35,
+            pixKey: "",
+            pixReceiverName: ""
         };
 
         let isAdminAuthenticated = false;
@@ -1502,6 +1505,104 @@
             }
             if (window.lucide) lucide.createIcons();
         }
+
+        // --- PRAZO ESTIMADO (preparo + deslocamento) ---
+        function estimateEta(distanceKm, isDelivery) {
+            const prep = Number(storeSettings.prepTimeMin) > 0 ? Number(storeSettings.prepTimeMin) : 35;
+            const travel = isDelivery ? Math.ceil(Number(distanceKm || 0) * 3) : 0;
+            const round5 = (n) => Math.max(5, Math.round(n / 5) * 5);
+            const min = round5(prep + travel);
+            const max = round5(prep + travel + (isDelivery ? 15 : 10));
+            return { min, max, label: `${min}–${max} min` };
+        }
+
+        // --- PIX COPIA E COLA (BR Code / padrão EMV do Banco Central) ---
+        function normalizePixText(text, maxLen) {
+            return String(text || '')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^A-Za-z0-9 ]/g, ' ')
+                .replace(/\s+/g, ' ').trim().toUpperCase()
+                .substring(0, maxLen);
+        }
+
+        function normalizePixKey(rawKey) {
+            const key = String(rawKey || '').trim();
+            if (!key) return '';
+            if (key.includes('@')) return key.toLowerCase();
+            const digits = key.replace(/\D/g, '');
+            if (/^\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}$/.test(key) && (digits.length === 10 || digits.length === 11)) {
+                return '+55' + digits;
+            }
+            if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55') && key.replace(/[\s()-]/g, '').startsWith('+')) {
+                return '+' + digits;
+            }
+            if (digits.length === 11 || digits.length === 14) return digits;
+            return key;
+        }
+
+        function pixEmvField(id, value) {
+            return id + String(value.length).padStart(2, '0') + value;
+        }
+
+        function pixCrc16(payload) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < payload.length; i++) {
+                crc ^= payload.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+                }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function buildPixPayload(amount, txid) {
+            const key = normalizePixKey(storeSettings.pixKey);
+            if (!key) return '';
+            const receiver = normalizePixText(storeSettings.pixReceiverName || storeSettings.storeName, 25) || 'DELÍCIAS NO POTE'.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const merchantAccount = pixEmvField('00', 'br.gov.bcb.pix') + pixEmvField('01', key);
+            let payload = pixEmvField('00', '01')
+                + pixEmvField('26', merchantAccount)
+                + pixEmvField('52', '0000')
+                + pixEmvField('53', '986');
+            if (Number(amount) > 0) payload += pixEmvField('54', Number(amount).toFixed(2));
+            payload += pixEmvField('58', 'BR')
+                + pixEmvField('59', receiver)
+                + pixEmvField('60', 'SAO CARLOS')
+                + pixEmvField('62', pixEmvField('05', String(txid || '***').replace(/[^A-Za-z0-9]/g, '').substring(0, 25) || '***'))
+                + '6304';
+            return payload + pixCrc16(payload);
+        }
+
+        function refreshPixHint() {
+            const select = document.getElementById('cust-payment');
+            const hint = document.getElementById('pix-hint');
+            if (!select || !hint) return;
+            const pixConfigured = !!normalizePixKey(storeSettings.pixKey);
+            const pixOption = select.querySelector('option[value="PIX"]');
+            if (pixOption) {
+                pixOption.hidden = !pixConfigured;
+                pixOption.disabled = !pixConfigured;
+            }
+            if (!pixConfigured && select.value === 'PIX') select.value = 'Dinheiro';
+            hint.classList.toggle('hidden', !(pixConfigured && select.value === 'PIX'));
+        }
+
+        window.copyPixCode = function() {
+            const field = document.getElementById('pix-code-text');
+            if (!field || !field.value) return;
+            field.select();
+            field.setSelectionRange(0, field.value.length);
+            const done = () => showToast("Código Pix copiado! Cole no app do seu banco.");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(field.value).then(done).catch(() => {
+                    try { document.execCommand('copy'); done(); }
+                    catch (err) { showToast("Não foi possível copiar automaticamente.", "warning"); }
+                });
+            } else {
+                try { document.execCommand('copy'); done(); }
+                catch (err) { showToast("Não foi possível copiar automaticamente.", "warning"); }
+            }
+        };
 
         function buildWhatsAppMessage(order) {
             const itemsText = order.items.map(i => `• ${i.qty}x ${i.name} (${formatCurrency(i.price * i.qty)})`).join('\n');
