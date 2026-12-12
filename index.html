@@ -1402,6 +1402,19 @@
                 document.getElementById('cart-shipping-label').textContent = `Entrega (${shipping.distance} km)`;
             }
             document.getElementById('cart-total-value').textContent = formatCurrency(totalValue);
+            const etaEl = document.getElementById('eta-checkout-label');
+            if (etaEl) {
+                if (!isDelivery) {
+                    etaEl.textContent = `🏪 Pronto para retirada em aprox. ${estimateEta(0, false).label}`;
+                    etaEl.classList.remove('hidden');
+                } else if (shipping.calculated && shipping.distance > 0) {
+                    etaEl.textContent = `🛵 Entrega estimada: ${estimateEta(shipping.distance, true).label} (preparo + trajeto)`;
+                    etaEl.classList.remove('hidden');
+                } else {
+                    etaEl.classList.add('hidden');
+                }
+            }
+            refreshPixHint();
 
             const badgeEl = document.getElementById('shipping-route-badge');
             const distLabelEl = document.getElementById('shipping-distance-label');
@@ -1610,12 +1623,16 @@
                 ? `\n📍 *Endereço:* ${order.address} (${order.distanceKm} km)\n🛵 *Frete:* ${formatCurrency(order.shippingFee)}` 
                 : `\n🏪 *Modalidade:* Retirada na Loja (Sem frete)`;
             const notesLine = order.notes ? `\n📝 *Obs:* ${order.notes}` : '';
+            const etaLine = order.estimatedLabel ? `\n⏱️ *Prazo estimado:* ${order.estimatedLabel}` : '';
+            const pixLine = (order.paymentMethod === 'PIX' && normalizePixKey(storeSettings.pixKey))
+                ? `\n💠 *Pix:* código copia e cola gerado no site — envio o comprovante em seguida.`
+                : '';
 
             return `*NOVO PEDIDO #${order.id} - ${storeSettings.storeName.toUpperCase()}*\n\n` +
                 `👤 *Cliente:* ${order.customerName}\n` +
                 `📱 *Telefone:* ${order.customerPhone}` +
                 `${shippingText}\n` +
-                `💳 *Pagamento:* ${order.paymentMethod}${notesLine}\n\n` +
+                `💳 *Pagamento:* ${order.paymentMethod}${etaLine}${pixLine}${notesLine}\n\n` +
                 `*ITENS DO PEDIDO:*\n${itemsText}\n\n` +
                 `💰 *TOTAL: ${formatCurrency(order.total)}*`;
         }
@@ -1689,6 +1706,8 @@
                 notes: document.getElementById('cust-notes').value.trim(),
                 items: cart.map(c => ({ name: c.product.name, qty: c.qty, price: c.product.price })),
                 total: total,
+                estimatedLabel: estimateEta(shipping.distance, deliveryType === 'Entrega').label,
+                pixTxid: document.getElementById('cust-payment').value === 'PIX' ? `PEDIDO${nextId}` : '',
                 status: 'pending'
             };
 
@@ -1727,7 +1746,9 @@
 
             document.getElementById('success-order-summary').innerHTML = newOrder.items.map(i => 
                 `<div class="flex justify-between"><span>${i.qty}x ${i.name}</span><span class="font-semibold">${formatCurrency(i.price * i.qty)}</span></div>`
-            ).join('') + freteLine + `<div class="border-t border-stone-200 mt-2 pt-1.5 flex justify-between font-bold text-cocoa"><span>Total</span><span>${formatCurrency(newOrder.total)}</span></div>`;
+            ).join('') + freteLine
+                + `<div class="flex justify-between text-stone-500"><span>Prazo estimado</span><span>${newOrder.estimatedLabel}</span></div>`
+                + `<div class="border-t border-stone-200 mt-2 pt-1.5 flex justify-between font-bold text-cocoa"><span>Total</span><span>${formatCurrency(newOrder.total)}</span></div>`;
 
             const btnWa = document.getElementById('btn-modal-whatsapp');
             btnWa.href = waUrl;
@@ -1735,6 +1756,21 @@
                 btnWa.classList.add('hidden');
             } else {
                 btnWa.classList.remove('hidden');
+            }
+            const pixBox = document.getElementById('pix-payment-box');
+            const pixPayload = newOrder.paymentMethod === 'PIX' ? buildPixPayload(newOrder.total, newOrder.pixTxid) : '';
+            if (pixBox && pixPayload) {
+                document.getElementById('pix-code-text').value = pixPayload;
+                const qrEl = document.getElementById('pix-qrcode');
+                qrEl.innerHTML = '';
+                if (window.QRCode) {
+                    try {
+                        new QRCode(qrEl, { text: pixPayload, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+                    } catch (err) { qrEl.innerHTML = ''; }
+                }
+                pixBox.classList.remove('hidden');
+            } else if (pixBox) {
+                pixBox.classList.add('hidden');
             }
 
             document.getElementById('order-success-modal').classList.remove('hidden');
@@ -2009,6 +2045,10 @@
             document.getElementById('cfg-delivery-base').value = storeSettings.deliveryBaseFee;
             document.getElementById('cfg-delivery-per-km').value = storeSettings.deliveryPerKm;
             document.getElementById('cfg-delivery-max-km').value = storeSettings.deliveryMaxKm;
+            document.getElementById('cfg-prep-time').value = Number(storeSettings.prepTimeMin) > 0 ? storeSettings.prepTimeMin : 35;
+            document.getElementById('cfg-pix-key').value = storeSettings.pixKey || '';
+            document.getElementById('cfg-pix-receiver').value = storeSettings.pixReceiverName || '';
+            refreshPixHint();
                         const radio = document.querySelector(`input[name="orderMode"][value="${storeSettings.orderMode}"]`);
             if (radio) radio.checked = true;
         }
@@ -2018,13 +2058,16 @@
                 if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
             const updatedSettings = {
                 ...storeSettings,
-                storeName: document.getElementById('cfg-store-name').value.trim() || "Doce Encanto",
+                storeName: document.getElementById('cfg-store-name').value.trim() || "Delícias no Pote",
                 whatsappNumber: document.getElementById('cfg-whatsapp').value.trim(),
                 storeCep: document.getElementById('cfg-store-cep').value.trim(),
                 storeAddress: document.getElementById('cfg-store-address').value.trim(),
                 deliveryBaseFee: parseFloat(document.getElementById('cfg-delivery-base').value) || 0,
                         deliveryPerKm: parseFloat(document.getElementById('cfg-delivery-per-km').value) || 0,
                 deliveryMaxKm: parseFloat(document.getElementById('cfg-delivery-max-km').value) || 15,
+                prepTimeMin: parseInt(document.getElementById('cfg-prep-time').value, 10) > 0 ? parseInt(document.getElementById('cfg-prep-time').value, 10) : 35,
+                pixKey: document.getElementById('cfg-pix-key').value.trim(),
+                pixReceiverName: document.getElementById('cfg-pix-receiver').value.trim(),
                 orderMode: document.querySelector('input[name="orderMode"]:checked').value
             };
                 delete updatedSettings.adminPin;
