@@ -690,7 +690,7 @@
             </div>
 
             <div class="space-y-2.5">
-                <a id="btn-modal-whatsapp" href="#" target="_blank" rel="noopener noreferrer"
+                <a id="btn-modal-whatsapp" href="#" target="_blank" rel="noopener noreferrer" onclick="clearPendingConfirmation()"
                     class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center justify-center gap-2 shadow-md transition">
                     <i data-lucide="message-circle" class="w-5 h-5"></i>
                     Enviar Comprovante no WhatsApp
@@ -1790,10 +1790,54 @@
             } else if (pixBox) {
                 pixBox.classList.add('hidden');
             }
+            savePendingConfirmation({
+                orderId: newOrder.id,
+                summaryHtml: document.getElementById('success-order-summary').innerHTML,
+                pixPayload: pixPayload || '',
+                waUrl: waUrl,
+                waHidden: storeSettings.orderMode === 'comanda',
+                messageText: lastOrderMessageText
+            });
 
             document.getElementById('order-success-modal').classList.remove('hidden');
             if (window.lucide) lucide.createIcons();
         };
+
+        // --- CONFIRMAÇÃO PENDENTE (sobrevive à ida ao app do banco) ---
+        const PENDING_CONFIRMATION_KEY = 'delicias-pending-confirmation';
+        function savePendingConfirmation(data) {
+            try { localStorage.setItem(PENDING_CONFIRMATION_KEY, JSON.stringify({ ...data, savedAt: Date.now() })); } catch (err) {}
+        }
+        window.clearPendingConfirmation = function() {
+            try { localStorage.removeItem(PENDING_CONFIRMATION_KEY); } catch (err) {}
+        };
+        function restorePendingConfirmation() {
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(PENDING_CONFIRMATION_KEY) || 'null'); } catch (err) {}
+            if (!saved || !saved.orderId) return;
+            if (Date.now() - Number(saved.savedAt || 0) > 6 * 60 * 60 * 1000) { window.clearPendingConfirmation(); return; }
+            document.getElementById('success-order-id').textContent = `#${saved.orderId}`;
+            document.getElementById('success-order-summary').innerHTML = saved.summaryHtml || '';
+            lastOrderMessageText = saved.messageText || '';
+            const btnWa = document.getElementById('btn-modal-whatsapp');
+            btnWa.href = saved.waUrl || '#';
+            btnWa.classList.toggle('hidden', !!saved.waHidden);
+            const pixBox = document.getElementById('pix-payment-box');
+            if (pixBox && saved.pixPayload) {
+                document.getElementById('pix-code-text').value = saved.pixPayload;
+                const qrEl = document.getElementById('pix-qrcode');
+                qrEl.innerHTML = '';
+                if (window.QRCode) {
+                    try { new QRCode(qrEl, { text: saved.pixPayload, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M }); }
+                    catch (err) { qrEl.innerHTML = ''; }
+                }
+                pixBox.classList.remove('hidden');
+            } else if (pixBox) {
+                pixBox.classList.add('hidden');
+            }
+            document.getElementById('order-success-modal').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
 
         window.closeSuccessModal = function() {
             document.getElementById('order-success-modal').classList.add('hidden');
@@ -2116,6 +2160,7 @@
             updateAdminBadge();
             if (window.lucide) lucide.createIcons();
             initCloudSync();
+            restorePendingConfirmation();
         });
     </script>
 <script>
