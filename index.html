@@ -1616,6 +1616,7 @@
             if (!pixConfigured && select.value === 'PIX') select.value = 'Dinheiro';
             hint.classList.toggle('hidden', !(pixConfigured && select.value === 'PIX'));
         }
+        window.refreshPixHint = refreshPixHint;
 
         window.copyPixCode = function() {
             const field = document.getElementById('pix-code-text');
