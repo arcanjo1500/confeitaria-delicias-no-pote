@@ -1928,6 +1928,9 @@
                                 <a href="${waCustomerUrl}" target="_blank" rel="noopener noreferrer" title="Chamar cliente no WhatsApp" class="p-2 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-xl transition">
                                     <i data-lucide="message-circle" class="w-4 h-4"></i>
                                 </a>
+                                <button onclick="deleteOrder(${order.id})" title="Excluir comanda" class="p-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl transition">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1953,6 +1956,24 @@
                 renderOrdersBoard();
             }
             showToast(`Comanda #${orderId} atualizada!`);
+        };
+
+        window.deleteOrder = async function(orderId) {
+            if (!isAdminAuthenticated) { showToast("Acesso restrito ao lojista.", "error"); return; }
+            if (!confirm(`Excluir a comanda #${orderId}? Essa ação não pode ser desfeita.`)) return;
+            if (db && currentUser) {
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'orders', String(orderId)));
+                } catch (err) {
+                    console.error("Erro ao excluir comanda:", err);
+                    showToast("Não foi possível excluir a comanda.", "error");
+                    return;
+                }
+            } else {
+                orders = orders.filter(item => Number(item.id) !== Number(orderId));
+                renderOrdersBoard();
+            }
+            showToast(`Comanda #${orderId} excluída.`);
         };
 
         // --- PAINEL ADMIN: PRODUTOS ---
